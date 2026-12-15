@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DesertGuard-QNX — Live Safety Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  /* ================= DesertGuard dark engineering theme ================ */
+  :root {
+    --bg:        #0a0e14;
+    --panel:     #10151d;
+    --panel-2:   #0d1420;
+    --border:    #1d2735;
+    --border-hi: #2a3a50;
+    --text:      #dbe4ee;
+    --muted:     #8494a7;
+    --cyan:      #38bdf8;
+    --violet:    #a78bfa;
+    --green:     #22c55e;
+    --amber:     #f5b742;
+    --orange:    #f97316;
+    --red:       #ef4444;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 22px 40px; }
+
+  /* ------------------------------- header ------------------------------ */
+  header {
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+  }
+  header h1 { font-size: 21px; letter-spacing: .4px; font-weight: 700; }
+  header h1 .qnx { color: var(--cyan); }
+  .subtitle { color: var(--muted); font-size: 13px; }
+  .link-state {
+    margin-left: auto; font-family: var(--mono); font-size: 12.5px;
+    display: flex; align-items: center; gap: 8px; color: var(--muted);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #55617a; }
+  .dot.live  { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.stale { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .dot.down  { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+
+  /* ---------------------------- MRM banner ----------------------------- */
+  .mrm-grid {
+    display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px;
+  }
+  .mrm-banner {
+    grid-column: 1 / 2;
+    border: 1px solid var(--border); border-left: 6px solid var(--border-hi);
+    border-radius: 10px; background: var(--panel);
+    padding: 18px 22px; display: flex; flex-direction: column; justify-content: center;
+    min-height: 118px; transition: box-shadow .25s, border-color .25s;
+  }
+  .mrm-label { color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 1.6px; margin-bottom: 4px; }
+  .mrm-name {
+    font-family: var(--mono); font-size: 42px; font-weight: 700; letter-spacing: 2px;
+    line-height: 1.05;
+  }
+  .mrm-sub { color: var(--muted); font-size: 12.5px; margin-top: 6px; font-family: var(--mono); }
+  .mrm-NORMAL       { color: var(--green);  border-left-color: var(--green);
+                       box-shadow: 0 0 22px rgba(34,197,94,.16) inset; }
+  .mrm-SPEED_DERATE { color: var(--amber);  border-left-color: var(--amber);
+                       box-shadow: 0 0 22px rgba(245,183,66,.16) inset; }
+  .mrm-PULLOVER     { color: var(--orange); border-left-color: var(--orange);
+                       box-shadow: 0 0 26px rgba(249,115,22,.18) inset; }
+  .mrm-ESTOP        { color: var(--red);    border-left-color: var(--red);
+                       box-shadow: 0 0 34px rgba(239,68,68,.30) inset;
+                       animation: estop-blink 0.9s ease-in-out infinite; }
+  @keyframes estop-blink {
+    0%, 100% { box-shadow: 0 0 34px rgba(239,68,68,.30) inset; }
+    50%      { box-shadow: 0 0 44px rgba(239,68,68,.55) inset; }
+  }
+
+  .stat-tile {
+    border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
+    padding: 16px 18px; display: flex; flex-direction: column; justify-content: center;
+    min-height: 118px;
+  }
+  .stat-tile .k { color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 1.4px; margin-bottom: 6px; }
+  .stat-tile .v { font-family: var(--mono); font-size: 38px; font-weight: 700; line-height: 1; }
+  .stat-tile .u { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-top: 6px; }
+  .stat-tile .v.warn { color: var(--red); }
+  .stat-tile .v.ok   { color: var(--text); }
+
+  /* -------------------------- scenario buttons ------------------------- */
+  .scenarios { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  .scenarios h2 { grid-column: 1 / -1; font-size: 13px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1.6px; font-weight: 600; margin-bottom: -4px; }
+  .scn-btn {
+    appearance: none; cursor: pointer; border: 1px solid var(--border-hi);
+    background: var(--panel-2); color: var(--text); border-radius: 10px;
+    padding: 13px 14px; text-align: left; font-size: 14px; font-weight: 600;
+    font-family: var(--mono); transition: border-color .15s, background .15s, transform .05s;
+  }
+  .scn-btn small { display: block; color: var(--muted); font-weight: 400;
+    font-size: 11.5px; margin-top: 3px; letter-spacing: .2px; }
+  .scn-btn:hover  { border-color: var(--cyan); background: #0f1826; }
+  .scn-btn:active { transform: scale(.985); }
+  .scn-btn.armed { border-color: var(--cyan);
+    box-shadow: 0 0 0 1px var(--cyan), 0 0 18px rgba(56,189,248,.18); }
+  .scn-btn.s3 { border-color: #5b2b33; }
+  .scn-btn.s3:hover, .scn-btn.s3.armed { border-color: var(--red);
+    box-shadow: 0 0 0 1px var(--red), 0 0 18px rgba(239,68,68,.20); }
+  .scn-msg { grid-column: 1 / -1; font-family: var(--mono); font-size: 12.5px;
+    color: var(--muted); min-height: 16px; }
+  .scn-msg.err { color: var(--red); }
+
+  /* ------------------------------- charts ------------------------------ */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .chart-card { border: 1px solid var(--border); border-radius: 10px;
+    background: var(--panel); padding: 14px 16px 10px; }
+  .chart-card h3 { font-size: 12.5px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1.4px; font-weight: 600; margin-bottom: 10px; }
+  .chart-card h3 span { color: var(--text); text-transform: none; letter-spacing: 0;
+    float: right; font-family: var(--mono); font-weight: 400; font-size: 13px; }
+  .chart-box { position: relative; height: 215px; }
+
+  /* ----------------------------- XAI card ------------------------------ */
+  .xai { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .xai-card { border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
+    padding: 16px 18px; }
+  .xai-card .k { color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 1.4px; margin-bottom: 8px; }
+  .xai-card .v { font-family: var(--mono); font-size: 27px; font-weight: 700; letter-spacing: 1px; }
+  .xai-card .d { color: var(--muted); font-size: 12.5px; margin-top: 7px; line-height: 1.5; }
+  .cause-0 { color: var(--green); }
+  .cause-1 { color: var(--amber); }
+  .cause-2 { color: var(--orange); }
+  .cause-3 { color: var(--red); }
+  .driver-chip { display: inline-block; background: var(--panel-2);
+    border: 1px solid var(--border-hi); border-radius: 6px; padding: 6px 10px;
+    font-family: var(--mono); font-size: 20px; color: var(--cyan); }
+
+  /* ------------------------------ footer ------------------------------- */
+  footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    border-top: 1px solid var(--border); padding-top: 14px; }
+  .badge {
+    font-family: var(--mono); font-size: 12px; color: var(--green);
+    border: 1px solid rgba(34,197,94,.45); background: rgba(34,197,94,.07);
+    border-radius: 6px; padding: 5px 10px; letter-spacing: .4px;
+  }
+  .foot-note { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+
+  @media (max-width: 960px) {
+    .mrm-grid, .charts, .xai, .scenarios { grid-template-columns: 1fr 1fr; }
+    .mrm-banner { grid-column: 1 / -1; }
+    .scenarios h2 { grid-column: 1 / -1; }
+    .scn-msg { grid-column: 1 / -1; }
+  }
+  @media (max-width: 620px) {
+    .charts, .xai, .scenarios { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>DesertGuard<span class="qnx">-QNX</span></h1>
+    <span class="subtitle">Real-Time Edge-AI Safety Supervisor — L4 Robotaxi, Dubai</span>
+    <span class="link-state">
+      <span class="dot down" id="link-dot"></span>
+      <span id="link-text">WS DISCONNECTED</span>
+      <span id="last-frame">frame --</span>
+    </span>
+  </header>
+
+  <!-- ============================ MRM state ============================ -->
+  <section class="mrm-grid" aria-label="Minimum-risk maneuver state">
+    <div class="mrm-banner" id="mrm-banner">
+      <div class="mrm-label">MRM State — Minimum-Risk Maneuver</div>
+      <div class="mrm-name" id="mrm-name">--</div>
+      <div class="mrm-sub" id="mrm-sub">waiting for QNX supervisor telemetry…</div>
+    </div>
+    <div class="stat-tile">
+      <div class="k">Speed Limit</div>
+      <div class="v" id="speed-limit">--</div>
+      <div class="u">kph</div>
+    </div>
+    <div class="stat-tile">
+      <div class="k">Missed Watchdog Deadlines</div>
+      <div class="v ok" id="missed-deadlines">--</div>
+      <div class="u">250 ms pulse watchdog</div>
+    </div>
+    <div class="stat-tile">
+      <div class="k">AI Risk Score</div>
+      <div class="v" id="risk-readout">--</div>
+      <div class="u">threshold 0.105</div>
+    </div>
+  </section>
+
+  <!-- ========================= scenario control ======================== -->
+  <section class="scenarios" aria-label="Scenario injection">
+    <h2>Dubai Scenario Injection — UDP :5556 → dubai_vehicle_sim</h2>
+    <button class="scn-btn" data-scn="0">0: Normal Jumeirah Cruise
+      <small>clean coastal drive · 80 kph</small></button>
+    <button class="scn-btn" data-scn="1">1: Sandstorm LiDAR Drop
+      <small>extinction → 82 % returns lost</small></button>
+    <button class="scn-btn" data-scn="2">2: 50°C Thermal Throttle
+      <small>SoC thermal soak → derate</small></button>
+    <button class="scn-btn s3" data-scn="3">3: Perception Freeze (Watchdog Test)
+      <small>producer silent 1.5 s → ESTOP</small></button>
+    <div class="scn-msg" id="scn-msg">Ready — inject a scenario, or watch the live stream.</div>
+  </section>
+
+  <!-- ============================ live charts =========================== -->
+  <section class="charts" aria-label="Real-time telemetry charts">
+    <div class="chart-card">
+      <h3>AI Risk Score — P(fault) <span id="risk-now">--</span></h3>
+      <div class="chart-box"><canvas id="risk-chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>QNX Execution Latency <span id="lat-now">--</span></h3>
+      <div class="chart-box"><canvas id="lat-chart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- ========================= explainable AI ========================= -->
+  <section class="xai" aria-label="Explainable AI verdict">
+    <div class="xai-card">
+      <div class="k">Root Cause — 4-Class Regime Classifier</div>
+      <div class="v" id="root-cause">--</div>
+      <div class="d" id="root-cause-desc">Classifies the fault regime behind the current MRM:
+        optical (sandstorm), thermal (50 °C soak) or perception freeze.</div>
+    </div>
+    <div class="xai-card">
+      <div class="k">Top Feature Driver — Largest Positive Weight × Deviation</div>
+      <div><span class="driver-chip" id="top-driver">--</span></div>
+      <div class="d" id="top-driver-desc">Feature with the largest positive contribution in the
+        C99 logistic risk model (ai_risk_model.h, compute_risk_score()).</div>
+    </div>
+  </section>
+
+  <footer>
+    <span class="badge">QNX 8.0 Target Telemetry (/dev/av_safety)</span>
+    <span class="foot-note">60-byte sensor_frame_t → MsgSend/MsgReply → C99 edge-AI → 40-byte
+      safety_reply_t · UDP :5555 → this dashboard</span>
+  </footer>
+
+</div>
+
+<script>
+"use strict";
+/* ====================== DesertGuard-QNX dashboard logic ==================== */
+
+const MRM_META = {
+  0: { name: "NORMAL",       sub: "continue mission · 80 kph ceiling",        cls: "mrm-NORMAL" },
+  1: { name: "SPEED_DERATE", sub: "risk ≥ 0.105 · derate to 40 kph",          cls: "mrm-SPEED_DERATE" },
+  2: { name: "PULLOVER",     sub: "risk ≥ 0.50 · controlled stop 15 kph",     cls: "mrm-PULLOVER" },
+  3: { name: "ESTOP",        sub: "risk ≥ 0.85 or watchdog · emergency stop", cls: "mrm-ESTOP" }
+};
+const ROOT_CAUSE = { 0: "NORMAL", 1: "SANDSTORM", 2: "THERMAL", 3: "FREEZE" };
+const CAUSE_DESC = {
+  0: "All perception, thermal and latency channels inside nominal envelope.",
+  1: "Optical channel degraded: LiDAR return extinction and camera dust/glare — sandstorm signature.",
+  2: "SoC thermal soak beyond the 80 °C derate hysteresis — 50 °C ambient heat signature.",
+  3: "Perception pipeline frozen: latency spike, jitter, or 250 ms watchdog silence."
+};
+const DRIVER_DESC = {
+  lidar_drop_pct:       "LiDAR return-drop percentage (Beer–Lambert dust extinction).",
+  cam_dust_glare:       "Camera dust/glare index, 0–1.",
+  soc_temp_c:           "SoC junction temperature (°C), first-order thermal model.",
+  perception_latency_ms:"End-to-end perception pipeline latency (ms).",
+  imu_drift_deg_s:      "IMU angular drift (°/s).",
+  dT_dt:                "Thermal slope dT/dt (°C/s).",
+  dLidar_dt:            "LiDAR drop rate (%/s).",
+  latency_jitter_ms:    "Rolling latency sigma (ms).",
+  NONE:                 "No positive contribution — features nominal."
+};
+
+const MAX_POINTS = 120;   // 12 s of history at 10 Hz
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  dot: $("link-dot"), linkText: $("link-text"), lastFrame: $("last-frame"),
+  banner: $("mrm-banner"), mrmName: $("mrm-name"), mrmSub: $("mrm-sub"),
+  speedLimit: $("speed-limit"), missed: $("missed-deadlines"),
+  riskReadout: $("risk-readout"), riskNow: $("risk-now"), latNow: $("lat-now"),
+  rootCause: $("root-cause"), rootCauseDesc: $("root-cause-desc"),
+  topDriver: $("top-driver"), topDriverDesc: $("top-driver-desc"),
+  scnMsg: $("scn-msg")
+};
+
+let ws = null;
+let wsOpen = false;
+let lastPacketMs = 0;
+let missedSeen = 0;
+
+/* ------------------------------ Chart.js --------------------------------- */
+Chart.defaults.color = "#8494a7";
+Chart.defaults.borderColor = "#1d2735";
+Chart.defaults.font.family = "'JetBrains Mono', Consolas, monospace";
+Chart.defaults.font.size = 11;
+
+function makeRiskChart() {
+  return new Chart($("risk-chart"), {
+    type: "line",
+    data: { labels: [], datasets: [
+      { label: "risk_score", data: [], borderColor: "#38bdf8",
+        backgroundColor: "rgba(56,189,248,.14)", fill: true,
+        pointRadius: 0, borderWidth: 2, tension: 0.25 },
+      { label: "threshold 0.105", data: [], borderColor: "#ef4444",
+        borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, fill: false }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { labels: { boxWidth: 18 } },
+                 tooltip: { enabled: false } },
+      scales: {
+        x: { ticks: { maxTicksLimit: 8, maxRotation: 0 },
+             grid: { display: false } },
+        y: { min: 0, max: 1, ticks: { stepSize: 0.25 },
+             grid: { color: "#141c28" } }
+      }
+    }
+  });
+}
+
+function makeLatencyChart() {
+  return new Chart($("lat-chart"), {
+    type: "line",
+    data: { labels: [], datasets: [
+      { label: "compute_us", data: [], borderColor: "#a78bfa",
+        backgroundColor: "rgba(167,139,250,.13)", fill: true,
+        pointRadius: 0, borderWidth: 2, tension: 0.25 }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { labels: { boxWidth: 18 } },
+                 tooltip: { enabled: false } },
+      scales: {
+        x: { ticks: { maxTicksLimit: 8, maxRotation: 0 },
+             grid: { display: false } },
+        y: { beginAtZero: true, suggestedMax: 60,
+             grid: { color: "#141c28" },
+             title: { display: true, text: "µs" } }
+      }
+    }
+  });
+}
+
+const riskChart = makeRiskChart();
+const latChart  = makeLatencyChart();
+
+function pushPoint(chart, label, value, threshold) {
+  chart.data.labels.push(label);
+  chart.data.datasets[0].data.push(value);
+  if (threshold !== undefined) {
+    chart.data.datasets[1].data.push(threshold);
+  }
+  if (chart.data.labels.length > MAX_POINTS) {
+    chart.data.labels.shift();
+    chart.data.datasets.forEach((ds) => ds.data.shift());
+  }
+  chart.update("none");
+}
+
+/* ---------------------------- packet handling ---------------------------- */
+function applyPacket(p) {
+  lastPacketMs = Date.now();
+
+  // MRM banner (mrm_name from the supervisor is authoritative)
+  const action = p.mrm_action in MRM_META ? p.mrm_action : 0;
+  const meta = MRM_META[action];
+  if (p.mrm_name && p.mrm_name !== meta.name) {
+    meta.name = p.mrm_name;   // trust the target's spelling, keep our colors
+  }
+  els.mrmName.textContent = meta.name;
+  els.mrmSub.textContent = meta.sub + " · src " + ROOT_CAUSE[p.root_cause ?? 0];
+  els.banner.className = "mrm-banner " + meta.cls;
+
+  // Stat tiles
+  els.speedLimit.textContent = String(p.speed_limit_kph);
+  if (p.missed_deadlines !== missedSeen) {
+    missedSeen = p.missed_deadlines;
+    els.missed.textContent = String(missedSeen);
+    els.missed.className = "v " + (missedSeen > 0 ? "warn" : "ok");
+  }
+  const risk = Number(p.risk_score);
+  els.riskReadout.textContent = risk.toFixed(3);
+  els.riskNow.textContent = risk.toFixed(3);
+  els.latNow.textContent = p.compute_us + " µs";
+  els.lastFrame.textContent = "frame " + p.frame_seq;
+
+  // Charts
+  pushPoint(riskChart, String(p.frame_seq), risk, 0.105);
+  pushPoint(latChart, String(p.frame_seq), p.compute_us);
+
+  // Explainable AI card
+  const causeIdx = (p.root_cause in ROOT_CAUSE) ? p.root_cause : 0;
+  els.rootCause.textContent = ROOT_CAUSE[causeIdx];
+  els.rootCause.className = "v cause-" + causeIdx;
+  els.rootCauseDesc.textContent = CAUSE_DESC[causeIdx];
+  const driver = (p.top_driver && p.top_driver !== "") ? p.top_driver : "NONE";
+  els.topDriver.textContent = driver;
+  els.topDriverDesc.textContent = DRIVER_DESC[driver] ||
+    "Largest positive contribution feature in the C99 risk model.";
+}
+
+/* ------------------------------ WebSocket -------------------------------- */
+function connectWS() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(proto + "//" + location.host + "/ws");
+  ws.onopen = () => { wsOpen = true; };
+  ws.onmessage = (ev) => {
+    try { applyPacket(JSON.parse(ev.data)); } catch (_) { /* ignore */ }
+  };
+  ws.onclose = () => { wsOpen = false; setTimeout(connectWS, 2000); };
+  ws.onerror = () => { try { ws.close(); } catch (_) {} };
+}
+connectWS();
+
+/* Link-state watchdog: LIVE <2 s, STALE <6 s, otherwise flags the silence. */
+setInterval(() => {
+  if (!wsOpen) { els.dot.className = "dot down"; els.linkText.textContent = "WS DISCONNECTED"; return; }
+  const age = Date.now() - lastPacketMs;
+  if (lastPacketMs === 0)        { els.dot.className = "dot stale"; els.linkText.textContent = "WS OK · NO TELEMETRY"; }
+  else if (age < 2000)           { els.dot.className = "dot live";  els.linkText.textContent = "LIVE · 10 Hz"; }
+  else if (age < 6000)           { els.dot.className = "dot stale"; els.linkText.textContent = "STALE " + (age / 1000).toFixed(1) + " s"; }
+  else                           { els.dot.className = "dot down";  els.linkText.textContent = "NO TELEMETRY " + (age / 1000).toFixed(0) + " s"; }
+}, 1000);
+
+/* --------------------------- scenario injection -------------------------- */
+document.querySelectorAll(".scn-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const id = btn.dataset.scn;
+    try {
+      const resp = await fetch("/scenario/" + id, { method: "POST" });
+      const body = await resp.json();
+      if (!resp.ok) {
+        els.scnMsg.textContent = "scenario " + id + " rejected: " + (body.error || resp.status);
+        els.scnMsg.className = "scn-msg err";
+        return;
+      }
+      document.querySelectorAll(".scn-btn").forEach((b) => b.classList.remove("armed"));
+      btn.classList.add("armed");
+      els.scnMsg.className = "scn-msg";
+      els.scnMsg.textContent = "scenario " + id + " armed → " + body.detail;
+    } catch (err) {
+      els.scnMsg.textContent = "dashboard server unreachable: " + err;
+      els.scnMsg.className = "scn-msg err";
+    }
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+{
+  "generated_at_utc": "2026-12-14T19:49:51Z",
+  "dataset": {
+    "path": "ml/dubai_av_telemetry.csv",
+    "sha256_16": "ea508cd4de77ca89",
+    "n_samples": 10000,
+    "n_features": 8,
+    "regime_counts": {
+      "NORMAL": 4424,
+      "SANDSTORM_LIDAR_DROP": 2269,
+      "THERMAL_THROTTLE_50C": 1394,
+      "PERCEPTION_FREEZE": 1913
+    }
+  },
+  "split": {
+    "train": 8000,
+    "test": 2000
+  },
+  "risk_model": {
+    "type": "Platt-calibrated LogisticRegression (fault vs normal)",
+    "accuracy": 0.982,
+    "precision": 0.9787045252883763,
+    "recall": 0.989237668161435,
+    "f1": 0.983942908117752,
+    "roc_auc": 0.9967459653923133,
+    "operating_threshold": 0.105,
+    "recall_at_threshold": 0.9991031390134529,
+    "precision_at_threshold": 0.9505119453924915,
+    "confusion_matrix": [
+      [
+        861,
+        24
+      ],
+      [
+        12,
+        1103
+      ]
+    ],
+    "max_export_probability_error": 8.881784197001252e-16
+  },
+  "root_cause_model": {
+    "type": "Multinomial LogisticRegression (4-class)",
+    "accuracy": 0.9895,
+    "macro_f1": 0.9884033459857018,
+    "per_class_f1": {
+      "NORMAL": 0.9880068532267275,
+      "SANDSTORM_LIDAR_DROP": 1.0,
+      "THERMAL_THROTTLE_50C": 0.9721254355400697,
+      "PERCEPTION_FREEZE": 0.9934810951760105
+    },
+    "confusion_matrix": [
+      [
+        865,
+        0,
+        16,
+        4
+      ],
+      [
+        0,
+        454,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        279,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        381
+      ]
+    ]
+  },
+  "explainability": {
+    "top_driver_test": {
+      "lidar_drop_pct": 30,
+      "cam_dust_glare": 0,
+      "soc_temp_c": 442,
+      "perception_latency_ms": 740,
+      "imu_drift_deg_s": 0,
+      "dT_dt": 309,
+      "dLidar_dt": 347,
+      "latency_jitter_ms": 85,
+      "NONE": 47
+    },
+    "top_driver_faults": {
+      "lidar_drop_pct": 30,
+      "cam_dust_glare": 0,
+      "soc_temp_c": 339,
+      "perception_latency_ms": 734,
+      "imu_drift_deg_s": 0,
+      "dT_dt": 0,
+      "dLidar_dt": 11,
+      "latency_jitter_ms": 1,
+      "NONE": 0
+    }
+  },
+  "export": {
+    "header": "qnx/include/ai_risk_model.h",
+    "c_smoke_test": {
+      "vectors": 4,
+      "max_probability_error": 3.3881317890172014e-20
+    }
+  }
+}

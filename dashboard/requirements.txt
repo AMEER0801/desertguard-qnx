@@ -1,0 +1,3 @@
+# DesertGuard-QNX -- Host Engineering Dashboard
+# Python >= 3.10, single dependency: aiohttp (HTTP + WebSocket + asyncio UDP)
+aiohttp>=3.9,<4
